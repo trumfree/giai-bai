@@ -42,19 +42,87 @@ function loadSavedKey() {
   if (k) apiKeyInput.value = k;
 }
 
+// Verify key bằng cách gọi thử API nhỏ
+async function verifyApiKey(key) {
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { 'Authorization': `Bearer ${key}` }
+    });
+    return res.ok; // 200 = còn sống, 401 = hết hạn/sai
+  } catch {
+    return null; // null = lỗi mạng, không kết luận được
+  }
+}
+
+// Hiện modal với trạng thái cụ thể
+function openModalWithStatus(status) {
+  // status: 'no_key' | 'invalid' | 'network_error' | 'checking'
+  loadSavedKey();
+  const statusEl = document.getElementById('keyVerifyStatus');
+  const messages = {
+    no_key:        { text: '⚙️ Nhập Groq API Key để bắt đầu dùng.', color: 'var(--text-muted)' },
+    invalid:       { text: '❌ API key không hợp lệ hoặc đã hết hạn. Vui lòng nhập key mới!', color: 'var(--danger)' },
+    network_error: { text: '🌐 Không kiểm tra được key (lỗi mạng). Bạn vẫn có thể tiếp tục.', color: 'var(--accent2)' },
+    valid:         { text: '✅ API key hợp lệ!', color: 'var(--accent3)' },
+    checking:      { text: '⏳ Đang kiểm tra API key...', color: 'var(--accent)' },
+  };
+  const m = messages[status] || messages['no_key'];
+  statusEl.textContent = m.text;
+  statusEl.style.color = m.color;
+  statusEl.style.display = 'block';
+
+  // Chỉ cho đóng modal nếu key hợp lệ hoặc lỗi mạng
+  const canClose = status === 'valid' || status === 'network_error';
+  modalClose.style.display = canClose ? '' : 'none';
+  modalOverlay.dataset.closable = canClose ? '1' : '0';
+  modalOverlay.classList.add('show');
+}
+
 btnSettings.addEventListener('click', () => {
   loadSavedKey();
+  document.getElementById('keyVerifyStatus').style.display = 'none';
+  modalClose.style.display = '';
+  modalOverlay.dataset.closable = '1';
   modalOverlay.classList.add('show');
 });
 modalClose.addEventListener('click', () => modalOverlay.classList.remove('show'));
-modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) modalOverlay.classList.remove('show'); });
+modalOverlay.addEventListener('click', (e) => {
+  if (e.target === modalOverlay && modalOverlay.dataset.closable === '1') {
+    modalOverlay.classList.remove('show');
+  }
+});
 
-btnSaveKey.addEventListener('click', () => {
+btnSaveKey.addEventListener('click', async () => {
   const key = apiKeyInput.value.trim();
   if (!key) { alert('Vui lòng nhập API key!'); return; }
-  localStorage.setItem('groq_api_key', key);
-  modalOverlay.classList.remove('show');
-  showToast('✅ Đã lưu API key!');
+
+  // Verify trước khi lưu
+  openModalWithStatus('checking');
+  btnSaveKey.disabled = true;
+  btnSaveKey.textContent = '⏳ Đang kiểm tra...';
+
+  const result = await verifyApiKey(key);
+  btnSaveKey.disabled = false;
+  btnSaveKey.textContent = '💾 Lưu lại';
+
+  if (result === true) {
+    localStorage.setItem('groq_api_key', key);
+    updateKeyStatus();
+    openModalWithStatus('valid');
+    setTimeout(() => modalOverlay.classList.remove('show'), 1200);
+    showToast('✅ API key hợp lệ, đã lưu!');
+  } else if (result === false) {
+    openModalWithStatus('invalid');
+    localStorage.removeItem('groq_api_key');
+    updateKeyStatus();
+  } else {
+    // Lỗi mạng — vẫn lưu và cho tiếp tục
+    localStorage.setItem('groq_api_key', key);
+    updateKeyStatus();
+    openModalWithStatus('network_error');
+    setTimeout(() => modalOverlay.classList.remove('show'), 2000);
+    showToast('⚠️ Lưu key (chưa verify được do lỗi mạng)');
+  }
 });
 
 // ===== GRADE SELECTION =====
@@ -401,17 +469,32 @@ function updateKeyStatus() {
   }
 }
 
-// ===== INIT =====
-document.addEventListener('DOMContentLoaded', () => {
+// ===== INIT – tự động verify khi vào trang =====
+document.addEventListener('DOMContentLoaded', async () => {
   updateKeyStatus();
-  if (!getApiKey()) {
-    setTimeout(() => {
-      showToast('⚙️ Nhấn "Cài đặt" để nhập Groq API Key');
-    }, 1200);
+  const key = getApiKey();
+
+  if (!key) {
+    // Chưa có key → bắt nhập
+    openModalWithStatus('no_key');
+    return;
+  }
+
+  // Có key → verify ngầm
+  showToast('⏳ Đang kiểm tra API key...');
+  const result = await verifyApiKey(key);
+
+  if (result === true) {
+    updateKeyStatus();
+    showToast('✅ API key hợp lệ, sẵn sàng dùng!');
+  } else if (result === false) {
+    // Key chết → xóa và bắt nhập lại, không cho đóng modal
+    localStorage.removeItem('groq_api_key');
+    updateKeyStatus();
+    openModalWithStatus('invalid');
   } else {
-    setTimeout(() => {
-      showToast('✅ API key đã được lưu sẵn!');
-    }, 800);
+    // Lỗi mạng → không kết luận, cho dùng tiếp
+    showToast('🌐 Không kiểm tra được key (lỗi mạng), vẫn tiếp tục...');
   }
 });
 
