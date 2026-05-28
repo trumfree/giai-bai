@@ -397,7 +397,7 @@ function hideAll() {
 btnCopy.addEventListener('click', () => {
   const text = resultBody.innerText;
   navigator.clipboard.writeText(text).then(() => {
-    btnCopy.textContent = '✅ Đã sao chép!';
+    btnCopy.textContent = '✅ Đã sao chép !';
     setTimeout(() => (btnCopy.textContent = '📋 Sao chép'), 2000);
   });
 });
