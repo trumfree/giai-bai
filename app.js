@@ -373,12 +373,47 @@ function showToast(msg) {
   setTimeout(() => t.remove(), 2800);
 }
 
+// ===== KEY STATUS INDICATOR =====
+function updateKeyStatus() {
+  const key = getApiKey();
+  let indicator = document.getElementById('keyStatus');
+  if (!indicator) {
+    indicator = document.createElement('span');
+    indicator.id = 'keyStatus';
+    indicator.style.cssText = `
+      font-size: 0.78rem; font-weight: 700; padding: 4px 12px;
+      border-radius: 100px; margin-right: 8px;
+      transition: all 0.3s ease;
+    `;
+    btnSettings.parentElement.insertBefore(indicator, btnSettings);
+  }
+  if (key) {
+    const masked = key.slice(0, 6) + '••••••••' + key.slice(-4);
+    indicator.textContent = '🔑 ' + masked;
+    indicator.style.background = 'rgba(104,211,145,0.12)';
+    indicator.style.border = '1px solid rgba(104,211,145,0.3)';
+    indicator.style.color = 'var(--accent3)';
+  } else {
+    indicator.textContent = '⚠️ Chưa có API key';
+    indicator.style.background = 'rgba(252,129,129,0.1)';
+    indicator.style.border = '1px solid rgba(252,129,129,0.25)';
+    indicator.style.color = 'var(--danger)';
+  }
+}
+
 // ===== INIT =====
 document.addEventListener('DOMContentLoaded', () => {
-  // Check if key is already set
+  updateKeyStatus();
   if (!getApiKey()) {
     setTimeout(() => {
       showToast('⚙️ Nhấn "Cài đặt" để nhập Groq API Key');
     }, 1200);
+  } else {
+    setTimeout(() => {
+      showToast('✅ API key đã được lưu sẵn!');
+    }, 800);
   }
 });
+
+// Cập nhật indicator sau khi lưu key
+btnSaveKey.addEventListener('click', updateKeyStatus, true);
